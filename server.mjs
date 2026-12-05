@@ -66,6 +66,29 @@ app.get("/api/studios", async (req, res) => {
         res.status(500).json({ message: "Could not load studios." });
     }
 });
+app.get("/api/my-listings", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in." });
+        }
+
+        const listings = await db
+            .collection("studios")
+            .find({ ownerEmail: session.user.email })
+            .sort({ createdAt: -1, _id: -1 })
+            .toArray();
+
+        return res.json(listings);
+    } catch {
+        return res.status(500).json({ message: "Could not load your studio listings." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

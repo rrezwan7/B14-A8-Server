@@ -1,6 +1,7 @@
 import express from "express";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.mjs";
+import { db } from "./db.mjs";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -24,6 +25,22 @@ app.get("/api/me", async (req, res) => {
 
     const { id, name, email } = session.user;
     return res.json({ user: { id, name, email } });
+});
+
+app.get("/api/studios/featured", async (req, res) => {
+    try {
+        const studios = await db
+            .collection("studios")
+            .find({})
+            .project({ title: 1, category: 1, imageUrl: 1, hourlyRate: 1, location: 1, rating: 1 })
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(6)
+            .toArray();
+
+        res.json(studios);
+    } catch {
+        res.status(500).json({ message: "Could not load featured studios." });
+    }
 });
 
 app.listen(port, () => {

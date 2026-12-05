@@ -43,6 +43,29 @@ app.get("/api/studios/featured", async (req, res) => {
     }
 });
 
+app.get("/api/studios", async (req, res) => {
+    const category = req.query.category;
+
+    if (category !== undefined && typeof category !== "string") {
+        return res.status(400).json({ message: "Choose one studio category." });
+    }
+
+    const selectedCategory = category?.trim();
+    const filter = selectedCategory ? { category: selectedCategory } : {};
+
+    try {
+        const studios = await db
+            .collection("studios")
+            .find(filter)
+            .project({ title: 1, category: 1, imageUrl: 1, hourlyRate: 1, location: 1, rating: 1 })
+            .sort({ createdAt: -1, _id: -1 })
+            .toArray();
+
+        res.json(studios);
+    } catch {
+        res.status(500).json({ message: "Could not load studios." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

@@ -351,6 +351,38 @@ app.post("/api/bookings", express.json(), async (req, res) => {
         return res.status(500).json({ message: "Could not create the booking." });
     }
 });
+
+app.get("/api/my-bookings", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in to view your bookings." });
+        }
+
+        const bookings = await db
+            .collection("bookings")
+            .find({ userId: session.user.id })
+            .project({
+                studioId: 1,
+                studioTitle: 1,
+                hourlyRate: 1,
+                startAt: 1,
+                endAt: 1,
+                status: 1,
+            })
+            .sort({ startAt: -1, _id: -1 })
+            .toArray();
+
+        return res.json(bookings);
+    } catch {
+        return res.status(500).json({ message: "Could not load your bookings." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

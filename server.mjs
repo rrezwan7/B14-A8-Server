@@ -4,6 +4,7 @@ import { auth } from "./auth.mjs";
 import { db } from "./db.mjs";
 import { validateStudio } from "./validate-studio.mjs";
 import { ObjectId } from "mongodb";
+import { parseBookingSlot } from "./booking-slot.mjs";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -286,6 +287,68 @@ app.delete("/api/studios/:id", async (req, res) => {
         return res.json({ message: "Studio deleted." });
     } catch {
         return res.status(500).json({ message: "Could not delete the studio." });
+    }
+});
+app.post("/api/bookings", express.json(), async (req, res) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in to book a studio." });
+        }
+
+        const studioId = req.body?.studioId;
+        if (typeof studioId !== "string" || !/^[a-f\d]{24}$/i.test(studioId)) {
+            return res.status(400).json({ message: "Choose a valid studio." });
+        }
+
+        const slot = parseBookingSlot(req.body);
+        if (slot.error) {
+            return res.status(400).json({ message: slot.error });
+        }
+
+        const studio = await db.collection("studios").findOne(
+            { _id: new ObjectId(studioId) },
+            { projection: { title: 1, hourlyRate: 1 } }
+        );
+
+        if (!studio) {
+            return res.status(404).json({ message: "Studio not found." });
+        }
+
+        const bookings = db.collection("bookings");
+        const overlap = await bookings.findOne(
+            {
+                studioId: studio._id,
+                status: "Confirmed",
+                startAt: { $lt: slot.endAt },
+                endAt: { $gt: slot.startAt },
+            },
+            { projection: { _id: 1 } }
+        );
+
+        if (overlap) {
+            return res.status(409).json({
+                message: "This studio already has a confirmed booking during that time.",
+            });
+        }
+
+        const result = await bookings.insertOne({
+            studioId: studio._id,
+            studioTitle: studio.title,
+            hourlyRate: studio.hourlyRate,
+            userId: session.user.id,
+            startAt: slot.startAt,
+            endAt: slot.endAt,
+            status: "Pending",
+            createdAt: new Date(),
+        });
+
+        return res.status(201).json({ _id: result.insertedId, status: "Pending" });
+    } catch {
+        return res.status(500).json({ message: "Could not create the booking." });
     }
 });
 app.listen(port, () => {

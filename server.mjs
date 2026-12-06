@@ -3,6 +3,7 @@ import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.mjs";
 import { db } from "./db.mjs";
 import { validateStudio } from "./validate-studio.mjs";
+import { ObjectId } from "mongodb";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -43,7 +44,42 @@ app.get("/api/studios/featured", async (req, res) => {
         res.status(500).json({ message: "Could not load featured studios." });
     }
 });
+app.get("/api/studios/:id", async (req, res) => {
+    const { id } = req.params;
 
+    if (!/^[a-f\d]{24}$/i.test(id)) {
+        return res.status(400).json({ message: "Invalid studio ID." });
+    }
+
+    try {
+        const studio = await db.collection("studios").findOne(
+            { _id: new ObjectId(id) },
+            {
+                projection: {
+                    title: 1,
+                    category: 1,
+                    location: 1,
+                    imageUrl: 1,
+                    overview: 1,
+                    hourlyRate: 1,
+                    securityDeposit: 1,
+                    maxCapacity: 1,
+                    amenities: 1,
+                    ownerName: 1,
+                    rating: 1,
+                },
+            }
+        );
+
+        if (!studio) {
+            return res.status(404).json({ message: "Studio not found." });
+        }
+
+        return res.json(studio);
+    } catch {
+        return res.status(500).json({ message: "Could not load studio details." });
+    }
+});
 app.get("/api/studios", async (req, res) => {
     const category = req.query.category;
 
@@ -128,8 +164,7 @@ app.get("/api/my-listings", async (req, res) => {
         return res.status(500).json({ message: "Could not load your studio listings." });
     }
 });
-app.post(
-    "/api/studio-photos",
+app.post("/api/studio-photos",
     async (req, res, next) => {
         const session = await auth.api.getSession({
             headers: fromNodeHeaders(req.headers),

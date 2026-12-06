@@ -2,6 +2,7 @@ import express from "express";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.mjs";
 import { db } from "./db.mjs";
+import { validateStudio } from "./validate-studio.mjs";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -64,6 +65,44 @@ app.get("/api/studios", async (req, res) => {
         res.json(studios);
     } catch {
         res.status(500).json({ message: "Could not load studios." });
+    }
+});
+
+app.post("/api/studios", express.json(), async (req, res) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in." });
+        }
+
+        const error = validateStudio(req.body);
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
+
+        const input = req.body;
+        const studio = {
+            title: input.title.trim(),
+            category: input.category,
+            location: input.location.trim(),
+            overview: input.overview.trim(),
+            imageUrl: input.imageUrl.trim(),
+            hourlyRate: input.hourlyRate,
+            securityDeposit: input.securityDeposit,
+            maxCapacity: input.maxCapacity,
+            amenities: input.amenities.map((item) => item.trim()),
+            ownerEmail: session.user.email,
+            ownerName: session.user.name,
+            createdAt: new Date(),
+        };
+
+        const result = await db.collection("studios").insertOne(studio);
+        return res.status(201).json({ _id: result.insertedId });
+    } catch {
+        return res.status(500).json({ message: "Could not create the studio." });
     }
 });
 app.get("/api/my-listings", async (req, res) => {

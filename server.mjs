@@ -383,6 +383,43 @@ app.get("/api/my-bookings", async (req, res) => {
         return res.status(500).json({ message: "Could not load your bookings." });
     }
 });
+app.patch("/api/bookings/:id/cancel", async (req, res) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in to cancel a booking." });
+        }
+
+        const { id } = req.params;
+        if (!/^[a-f\d]{24}$/i.test(id)) {
+            return res.status(400).json({ message: "Invalid booking ID." });
+        }
+
+        const result = await db.collection("bookings").updateOne(
+            {
+                _id: new ObjectId(id),
+                userId: session.user.id,
+                status: "Pending",
+            },
+            {
+                $set: { status: "Cancelled", cancelledAt: new Date() },
+            }
+        );
+
+        if (result.matchedCount === 0) {
+            return res.status(409).json({
+                message: "No pending booking in your account matches this request.",
+            });
+        }
+
+        return res.json({ status: "Cancelled" });
+    } catch {
+        return res.status(500).json({ message: "Could not cancel the booking." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

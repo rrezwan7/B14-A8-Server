@@ -259,6 +259,35 @@ app.put("/api/studios/:id", express.json(), async (req, res) => {
         return res.status(500).json({ message: "Could not update the studio." });
     }
 });
+app.delete("/api/studios/:id", async (req, res) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in." });
+        }
+
+        const { id } = req.params;
+        if (!/^[a-f\d]{24}$/i.test(id)) {
+            return res.status(400).json({ message: "Invalid studio ID." });
+        }
+
+        const result = await db.collection("studios").deleteOne({
+            _id: new ObjectId(id),
+            ownerEmail: session.user.email,
+        });
+
+        if (result.deletedCount === 0) {
+            return res.status(404).json({ message: "Listing not found in your account." });
+        }
+
+        return res.json({ message: "Studio deleted." });
+    } catch {
+        return res.status(500).json({ message: "Could not delete the studio." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

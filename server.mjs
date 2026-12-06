@@ -128,6 +128,54 @@ app.get("/api/my-listings", async (req, res) => {
         return res.status(500).json({ message: "Could not load your studio listings." });
     }
 });
+app.post(
+    "/api/studio-photos",
+    async (req, res, next) => {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in." });
+        }
+
+        next();
+    },
+    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "3mb" }),
+    async (req, res) => {
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+            return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
+        }
+
+        const key = process.env.IMGBB_API_KEY;
+        if (!key) {
+            return res.status(500).json({ message: "Photo uploads are not configured." });
+        }
+
+        const form = new FormData();
+        form.append("image", req.body.toString("base64"));
+
+        try {
+            const uploadUrl = new URL("https://api.imgbb.com/1/upload");
+            uploadUrl.searchParams.set("key", key);
+
+            const response = await fetch(uploadUrl, {
+                method: "POST",
+                body: form,
+                signal: AbortSignal.timeout(20000),
+            });
+            const result = await response.json();
+
+            if (!response.ok || !result.success || !result.data?.url) {
+                return res.status(502).json({ message: "ImgBB could not upload the photo." });
+            }
+
+            return res.status(201).json({ imageUrl: result.data.url });
+        } catch {
+            return res.status(502).json({ message: "Could not reach ImgBB. Please try again." });
+        }
+    }
+);
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });

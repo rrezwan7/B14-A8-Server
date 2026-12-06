@@ -211,6 +211,54 @@ app.post("/api/studio-photos",
         }
     }
 );
+app.put("/api/studios/:id", express.json(), async (req, res) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session) {
+            return res.status(401).json({ message: "Please sign in." });
+        }
+
+        const { id } = req.params;
+        if (!/^[a-f\d]{24}$/i.test(id)) {
+            return res.status(400).json({ message: "Invalid studio ID." });
+        }
+
+        const error = validateStudio(req.body);
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
+
+        const input = req.body;
+        const result = await db.collection("studios").updateOne(
+            { _id: new ObjectId(id), ownerEmail: session.user.email },
+            {
+                $set: {
+                    title: input.title.trim(),
+                    category: input.category,
+                    location: input.location.trim(),
+                    overview: input.overview.trim(),
+                    imageUrl: input.imageUrl.trim(),
+                    hourlyRate: input.hourlyRate,
+                    securityDeposit: input.securityDeposit,
+                    maxCapacity: input.maxCapacity,
+                    amenities: input.amenities.map((item) => item.trim()),
+                    updatedAt: new Date(),
+                },
+            }
+        );
+
+        if (result.matchedCount === 0) {
+            return res.status(404).json({ message: "Listing not found in your account." });
+        }
+
+        return res.json({ message: "Studio updated." });
+    } catch {
+        return res.status(500).json({ message: "Could not update the studio." });
+    }
+});
 app.listen(port, () => {
     console.log(`StudioSpace API running at http://localhost:${port}`);
 });
